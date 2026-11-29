@@ -9,6 +9,7 @@ Aplikasi pencatatan inventaris alat laboratorium yang terdiri dari:
 - `postman/` — Postman Collection untuk menguji seluruh endpoint
 - `docker-compose.yml` — menjalankan MySQL, backend, frontend, dan layanan pemantauan sekaligus
 - `monitoring/` — konfigurasi Prometheus, aturan alarm, dan dashboard Grafana
+- `docs/peminjaman/` — fitur peminjaman alat: [PRD](docs/peminjaman/PRD.md), [ERD](docs/peminjaman/erd.md), [kontrak OpenAPI](docs/peminjaman/openapi.yaml), dan [plan](docs/peminjaman/plan.md)
 
 ## Menjalankan dengan Docker
 
