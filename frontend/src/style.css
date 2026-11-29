@@ -400,3 +400,11 @@ tbody tr:last-child td {
     padding: 1.5rem;
   }
 }
+
+.section {
+  margin-top: 2rem;
+}
+
+.section h2 {
+  margin-bottom: 0.75rem;
+}

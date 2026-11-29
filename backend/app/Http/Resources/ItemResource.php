@@ -20,6 +20,7 @@ class ItemResource extends JsonResource
             'name' => $this->name,
             'category' => $this->category,
             'quantity' => $this->quantity,
+            'available' => $this->availableQuantity(),
             'condition' => $this->condition,
             'location' => $this->location,
             'notes' => $this->notes,

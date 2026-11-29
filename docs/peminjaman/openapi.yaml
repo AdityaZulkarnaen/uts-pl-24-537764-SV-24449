@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: Inventaris Lab — Peminjaman Alat
+  version: 1.0.0
+  description: |
+    Endpoint fitur peminjaman alat. Semua endpoint memakai token Sanctum
+    (`Authorization: Bearer <token>`) dari `POST /api/login`.
+    "Tersedia" = `items.quantity` dikurangi jumlah unit yang belum dikembalikan.
+servers:
+  - url: http://localhost:8080/api
+    description: Lewat frontend (Nginx) di Docker Compose
+  - url: http://localhost:8000/api
+    description: Backend langsung
+security:
+  - bearerAuth: []
+
+paths:
+  /loans:
+    get:
+      summary: Daftar peminjaman (terbaru dulu)
+      operationId: listLoans
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: "`active` = belum dikembalikan, `returned` = sudah. Kosong = semua."
+          schema:
+            type: string
+            enum: [active, returned]
+        - name: per_page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200':
+          description: Daftar peminjaman dengan pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Loan' }
+                  links: { type: object }
+                  meta: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+    post:
+      summary: Catat peminjaman alat
+      operationId: createLoan
+      description: |
+        Ditolak `422` jika: alat berkondisi `rusak_berat` (`item_id`), jumlah melebihi
+        stok tersedia (`quantity`), NIM sudah punya 2 peminjaman aktif (`borrower_nim`),
+        atau `due_date` di luar rentang hari ini sampai 7 hari ke depan (`due_date`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoanInput' }
+            example:
+              item_id: 3
+              borrower_name: Budi Santoso
+              borrower_nim: 24/123456/SV/20001
+              quantity: 2
+              due_date: '2026-12-03'
+      responses:
+        '201':
+          description: Peminjaman tercatat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, message]
+                properties:
+                  data: { $ref: '#/components/schemas/Loan' }
+                  message: { type: string, example: Peminjaman berhasil dicatat. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /loans/{loan}/return:
+    patch:
+      summary: Tandai peminjaman sudah dikembalikan
+      operationId: returnLoan
+      parameters:
+        - name: loan
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Pengembalian tercatat, stok tersedia bertambah lagi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, message]
+                properties:
+                  data: { $ref: '#/components/schemas/Loan' }
+                  message: { type: string, example: Alat berhasil dikembalikan. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Peminjaman ini sudah dikembalikan sebelumnya
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+              example: { message: Peminjaman ini sudah dikembalikan. }
+
+  /items/{item}:
+    delete:
+      summary: Hapus alat (perilaku baru untuk alat yang punya riwayat pinjam)
+      operationId: deleteItem
+      parameters:
+        - name: item
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Alat dihapus
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Alat punya riwayat peminjaman sehingga tidak boleh dihapus
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+              example: { message: Alat ini punya riwayat peminjaman sehingga tidak bisa dihapus. }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    LoanInput:
+      type: object
+      required: [item_id, borrower_name, borrower_nim, quantity, due_date]
+      properties:
+        item_id: { type: integer, description: Harus id alat yang ada }
+        borrower_name: { type: string, maxLength: 100 }
+        borrower_nim: { type: string, maxLength: 20 }
+        quantity: { type: integer, minimum: 1 }
+        due_date:
+          type: string
+          format: date
+          description: Paling cepat hari ini, paling lambat 7 hari dari hari ini
+
+    Loan:
+      type: object
+      required: [id, item, borrower_name, borrower_nim, quantity, due_date, returned_at, created_at]
+      properties:
+        id: { type: integer }
+        item:
+          type: object
+          required: [id, code, name, available]
+          properties:
+            id: { type: integer }
+            code: { type: string }
+            name: { type: string }
+            available: { type: integer, description: Stok tersedia saat respons dibuat }
+        borrower_name: { type: string }
+        borrower_nim: { type: string }
+        quantity: { type: integer }
+        due_date: { type: string, format: date }
+        returned_at:
+          type: [string, 'null']
+          format: date-time
+          description: "`null` berarti masih dipinjam"
+        recorded_by: { type: string, description: Nama laboran pencatat }
+        created_at: { type: string, format: date-time }
+
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    ValidationErrors:
+      type: object
+      required: [message, errors]
+      properties:
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    Unauthenticated:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Message' }
+          example: { message: Unauthenticated. Token tidak ada atau tidak valid. }
+    NotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Message' }
+          example: { message: Data atau endpoint tidak ditemukan. }
+    ValidationError:
+      description: Input tidak valid atau melanggar aturan peminjaman
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ValidationErrors' }
+          example:
+            message: NIM ini sudah memiliki 2 peminjaman aktif.
+            errors:
+              borrower_nim: [NIM ini sudah memiliki 2 peminjaman aktif.]
