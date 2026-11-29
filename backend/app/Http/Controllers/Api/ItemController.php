@@ -23,6 +23,7 @@ class ItemController extends Controller
     {
         try {
             $items = Item::query()
+                ->withActiveLoanQuantity()
                 ->when($request->query('q'), function ($query, $search) {
                     $query->where(function ($query) use ($search) {
                         $query->where('name', 'like', "%{$search}%")
@@ -97,8 +98,14 @@ class ItemController extends Controller
      */
     public function destroy(Item $item): JsonResponse
     {
+        // Riwayat peminjaman harus tetap utuh; FK ON DELETE RESTRICT juga menolak ini.
+        if ($item->loans()->exists()) {
+            return response()->json([
+                'message' => 'Alat ini punya riwayat peminjaman sehingga tidak bisa dihapus.',
+            ], 409);
+        }
+
         try {
-            $itemId = $item->id;
             $item->delete();
 
             return response()->json([
