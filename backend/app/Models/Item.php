@@ -6,6 +6,7 @@ use Database\Factories\ItemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['code', 'name', 'category', 'quantity', 'condition', 'location', 'notes'])]
 class Item extends Model
@@ -28,5 +29,13 @@ class Item extends Model
         return [
             'quantity' => 'integer',
         ];
+    }
+
+    /**
+     * @return HasMany<Loan, $this>
+     */
+    public function loans(): HasMany
+    {
+        return $this->hasMany(Loan::class);
     }
 }
