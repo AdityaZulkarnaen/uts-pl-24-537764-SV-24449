@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ItemFormDialog from '../components/ItemFormDialog.vue'
+import LoanFormDialog from '../components/LoanFormDialog.vue'
 import api from '../lib/api'
 import { auth, loadUser, logout } from '../lib/auth'
 import { CONDITIONS, conditionLabel } from '../lib/conditions'
@@ -22,6 +23,52 @@ const editing = ref(null)
 
 const deleting = ref(null)
 const deleteBusy = ref(false)
+
+const loans = ref([])
+const lending = ref(null)
+const returningId = ref(null)
+
+async function fetchLoans() {
+  try {
+    const { data } = await api.get('/loans', { params: { status: 'active', per_page: 100 } })
+    loans.value = data.data
+  } catch (error) {
+    if (error.response?.status !== 401) {
+      failure.value = 'Gagal memuat data peminjaman.'
+    }
+  }
+}
+
+function handleLent(response) {
+  lending.value = null
+  flash(response.message)
+  fetchItems()
+  fetchLoans()
+}
+
+async function returnLoan(loan) {
+  returningId.value = loan.id
+  failure.value = ''
+
+  try {
+    const { data } = await api.patch(`/loans/${loan.id}/return`)
+    flash(data.message)
+  } catch (error) {
+    if (error.response?.status !== 401) {
+      failure.value = error.response?.data?.message ?? 'Gagal mencatat pengembalian.'
+    }
+  } finally {
+    returningId.value = null
+    fetchItems()
+    fetchLoans()
+  }
+}
+
+function isOverdue(loan) {
+  const pad = (n) => String(n).padStart(2, '0')
+  const now = new Date()
+  return loan.due_date < `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
 
 async function fetchItems() {
   loading.value = true
@@ -109,7 +156,9 @@ async function confirmDelete() {
 
     await fetchItems()
   } catch (error) {
-    if (error.response?.status !== 401) {
+    if (error.response?.status === 409) {
+      failure.value = error.response.data.message
+    } else if (error.response?.status !== 401) {
       failure.value = 'Gagal menghapus item.'
     }
   } finally {
@@ -126,6 +175,7 @@ async function handleLogout() {
 onMounted(() => {
   loadUser()
   fetchItems()
+  fetchLoans()
 })
 </script>
 
@@ -171,6 +221,7 @@ onMounted(() => {
               <th>Nama</th>
               <th>Kategori</th>
               <th class="num">Jumlah</th>
+              <th class="num">Tersedia</th>
               <th>Kondisi</th>
               <th>Lokasi</th>
               <th class="actions">Aksi</th>
@@ -178,10 +229,10 @@ onMounted(() => {
           </thead>
           <tbody>
             <tr v-if="loading && !items.length">
-              <td colspan="7" class="empty">Memuat data...</td>
+              <td colspan="8" class="empty">Memuat data...</td>
             </tr>
             <tr v-else-if="!items.length">
-              <td colspan="7" class="empty">Belum ada item yang cocok.</td>
+              <td colspan="8" class="empty">Belum ada item yang cocok.</td>
             </tr>
             <tr v-for="item in items" :key="item.id">
               <td><code>{{ item.code }}</code></td>
@@ -191,11 +242,13 @@ onMounted(() => {
               </td>
               <td>{{ item.category }}</td>
               <td class="num">{{ item.quantity }}</td>
+              <td class="num">{{ item.available }}</td>
               <td>
                 <span class="badge" :class="`badge-${item.condition}`">{{ conditionLabel(item.condition) }}</span>
               </td>
               <td>{{ item.location }}</td>
               <td class="actions">
+                <button class="btn btn-sm" type="button" :disabled="item.available < 1" @click="lending = item">Pinjam</button>
                 <button class="btn btn-sm" type="button" @click="openEdit(item)">Ubah</button>
                 <button class="btn btn-sm btn-danger-outline" type="button" @click="deleting = item">Hapus</button>
               </td>
@@ -213,9 +266,56 @@ onMounted(() => {
           Berikutnya ›
         </button>
       </nav>
+
+      <section class="section">
+        <h2>Sedang dipinjam <span class="muted">({{ loans.length }})</span></h2>
+
+        <div class="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Alat</th>
+                <th>Peminjam</th>
+                <th class="num">Jumlah</th>
+                <th>Batas kembali</th>
+                <th>Dicatat oleh</th>
+                <th class="actions">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!loans.length">
+                <td colspan="6" class="empty">Tidak ada alat yang sedang dipinjam.</td>
+              </tr>
+              <tr v-for="loan in loans" :key="loan.id">
+                <td>
+                  <code>{{ loan.item.code }}</code>
+                  <small class="muted block">{{ loan.item.name }}</small>
+                </td>
+                <td>
+                  {{ loan.borrower_name }}
+                  <small class="muted block">{{ loan.borrower_nim }}</small>
+                </td>
+                <td class="num">{{ loan.quantity }}</td>
+                <td>
+                  {{ loan.due_date }}
+                  <span v-if="isOverdue(loan)" class="badge badge-rusak_berat">Terlambat</span>
+                </td>
+                <td>{{ loan.recorded_by }}</td>
+                <td class="actions">
+                  <button class="btn btn-sm" type="button" :disabled="returningId === loan.id" @click="returnLoan(loan)">
+                    {{ returningId === loan.id ? 'Menyimpan...' : 'Kembalikan' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
 
     <ItemFormDialog :open="formOpen" :item="editing" @close="formOpen = false" @saved="handleSaved" />
+
+    <LoanFormDialog :open="Boolean(lending)" :item="lending" @close="lending = null" @saved="handleLent" />
 
     <ConfirmDialog
       :open="Boolean(deleting)"
