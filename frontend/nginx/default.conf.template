@@ -1,6 +1,9 @@
 server {
-    listen 80;
+    listen 8080;
     server_name _;
+
+    # Jangan umumkan versi nginx di header Server dan halaman error.
+    server_tokens off;
 
     root /usr/share/nginx/html;
     index index.html;
