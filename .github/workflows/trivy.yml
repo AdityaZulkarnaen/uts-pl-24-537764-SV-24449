@@ -1,0 +1,63 @@
+name: Trivy
+
+# Push: tiap perubahan kode/Dockerfile langsung diperiksa.
+# Schedule: CVE baru terbit walau kode tidak berubah, jadi image yang sama
+# diperiksa ulang tiap Senin 01:00 UTC (08:00 WIB). Catatan: GitHub hanya
+# menjalankan schedule dari workflow yang ada di default branch (main).
+on:
+  push:
+  schedule:
+    - cron: "0 1 * * 1"
+  workflow_dispatch:
+
+# Hak minimum: workflow ini hanya membaca isi repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Trivy dijalankan dari image resmi yang dikunci digest, bukan lewat
+  # aquasecurity/trivy-action dengan tag yang bisa dipindah. Perintah yang sama
+  # persis dipakai di laptop (lihat README), dengan konfigurasi trivy.yaml:
+  # CRITICAL + HIGH, ignore-unfixed, exit-code 1.
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  repo:
+    name: trivy-repo (dependency, secret, misconfig)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan composer.lock, package-lock.json, rahasia, dan Dockerfile
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src "$TRIVY_IMAGE" \
+            fs --config trivy.yaml --scanners vuln,secret,misconfig .
+
+  image:
+    name: trivy-image (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -t "inventaris-lab-${{ matrix.service }}:scan" "./${{ matrix.service }}"
+
+      - name: Scan paket OS, library, dan rahasia di dalam image
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/trivy.yaml:/trivy.yaml:ro" \
+            "$TRIVY_IMAGE" \
+            image --config /trivy.yaml "inventaris-lab-${{ matrix.service }}:scan"

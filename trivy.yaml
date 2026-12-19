@@ -1,0 +1,16 @@
+# Konfigurasi Trivy bersama: dipakai workflow .github/workflows/trivy.yml
+# DAN perintah lokal di README, sehingga hasil laptop = hasil CI.
+severity:
+  - CRITICAL
+  - HIGH
+# Gagal (exit 1) bila ada temuan: pipeline merah sampai ditangani.
+exit-code: 1
+vulnerability:
+  # Lubang tanpa versi perbaikan tidak bisa ditambal hari ini; dilaporkan
+  # ulang otomatis oleh scan mingguan begitu tambalannya rilis.
+  ignore-unfixed: true
+scan:
+  skip-dirs:
+    - backend/vendor
+    - frontend/node_modules
+    - frontend/dist
