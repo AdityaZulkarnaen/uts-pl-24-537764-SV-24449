@@ -1,0 +1,13 @@
+# Override khusus debugging, TIDAK dipakai secara default.
+# Jalankan:  docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
+# Semua port di sini hanya terikat ke 127.0.0.1 (tidak terlihat dari jaringan).
+services:
+    backend:
+        # Akses API langsung tanpa Nginx (Postman: http://localhost:8000/api).
+        ports:
+            - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+
+    prometheus:
+        # UI Prometheus: /targets dan /alerts.
+        ports:
+            - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"

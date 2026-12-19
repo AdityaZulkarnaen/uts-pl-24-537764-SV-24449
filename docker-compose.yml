@@ -1,3 +1,19 @@
+# Port yang dipublikasikan ke host (sisanya hanya bisa diakses di jaringan
+# internal compose, lewat nama service):
+#   frontend  ${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080} -> satu-satunya pintu
+#             masuk aplikasi; /api diteruskan Nginx ke backend:8000.
+#   grafana   127.0.0.1:${GRAFANA_PORT:-3000} -> UI pemantauan untuk operator,
+#             loopback saja, login wajib.
+# Port debug (backend 8000, prometheus 9090) ada di docker-compose.debug.yml
+# dan hanya dibuka bila diminta secara sadar.
+
+# Hardening bersama untuk service buatan kita sendiri.
+x-hardening: &hardening
+    security_opt:
+        - no-new-privileges:true
+    cap_drop:
+        - ALL
+
 x-logging: &default-logging
     driver: "json-file"
     options:
@@ -28,10 +44,11 @@ services:
         image: inventaris-lab-backend:local
         restart: unless-stopped
         logging: *default-logging
+        <<: *hardening
         environment:
             APP_NAME: "Inventaris Lab"
             APP_KEY: ${APP_KEY}
-            APP_URL: http://localhost:8000
+            APP_URL: http://localhost:${FRONTEND_PORT:-8080}
             DB_CONNECTION: mysql
             DB_HOST: db
             DB_PORT: 3306
@@ -43,12 +60,14 @@ services:
             CACHE_STORE: file
             QUEUE_CONNECTION: sync
             DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-admin@lab.test}
-            DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-password}
+            # Tidak ada nilai bawaan: "password" yang dulu jadi default sudah
+            # tercatat publik di repo. Compose menolak jalan jika kosong.
+            DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?isi DEMO_USER_PASSWORD di .env}
         depends_on:
             db:
                 condition: service_healthy
-        ports:
-            - "${BACKEND_PORT:-8000}:8000"
+        # Tanpa ports: backend hanya dicapai frontend (backend:8000) dan
+        # Prometheus (backend:2019) di jaringan internal.
         healthcheck:
             test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
             interval: 10s
@@ -64,16 +83,20 @@ services:
         image: inventaris-lab-frontend:local
         restart: unless-stopped
         logging: *default-logging
+        <<: *hardening
         depends_on:
             backend:
                 condition: service_healthy
+        # Satu-satunya port aplikasi. Default hanya loopback; set
+        # FRONTEND_BIND=0.0.0.0 di .env bila memang harus dibuka ke jaringan.
         ports:
-            - "${FRONTEND_PORT:-8080}:80"
+            - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
 
     # ---------------------------------------------------------------
     # Pemantauan: Prometheus mengumpulkan metrik, Grafana menampilkan,
     # cAdvisor memberi metrik per container, node-exporter metrik host.
-    # Port monitoring hanya dibuka di 127.0.0.1 (tidak ke jaringan luar).
+    # Hanya Grafana yang dipublikasikan (127.0.0.1); Prometheus, cAdvisor,
+    # dan node-exporter cukup diakses dari jaringan internal.
     # ---------------------------------------------------------------
     prometheus:
         image: prom/prometheus:v3.15.1
@@ -87,8 +110,8 @@ services:
             - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
             - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
             - prometheus_data:/prometheus
-        ports:
-            - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+        # Tanpa ports: Grafana membaca Prometheus lewat prometheus:9090.
+        # UI Prometheus (target, alerts) lewat docker-compose.debug.yml.
 
     grafana:
         image: grafana/grafana:13.2.6
