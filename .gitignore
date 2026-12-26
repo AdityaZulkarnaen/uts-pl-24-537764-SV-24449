@@ -8,3 +8,10 @@
 Thumbs.db
 /.idea
 /.vscode
+
+# Kunci, sertifikat, dan kredensial lain yang tidak boleh masuk repo
+*.pem
+*.key
+*.p12
+id_rsa*
+auth.json
