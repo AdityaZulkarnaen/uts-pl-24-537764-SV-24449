@@ -1,14 +1,38 @@
-# Installed and built inside the image
-node_modules
-dist
-
-# Local environment
-.env
-.env.*
-
-# Not needed in the build context
+# Riwayat git dan metadata repo
 .git
 .gitignore
+.github
+
+# Rahasia dan konfigurasi lokal
+.env
+.env.*
+**/.env
+**/.env.*
+*.local
+*.pem
+*.key
+
+# Diinstal dan dibangun ulang di dalam image
+node_modules
+**/node_modules
+dist
+
+# File pengujian dan hasilnya
+tests
+test
+__tests__
+**/*.spec.*
+**/*.test.*
+coverage
+cypress
+playwright-report
+
+# Editor dan log
+.vscode
+.idea
+*.log
+
+# Tidak dipakai saat build
 Dockerfile
 .dockerignore
 *.md

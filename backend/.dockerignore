@@ -1,12 +1,38 @@
-# Dependencies are installed inside the image
-/vendor
-/node_modules
+# Semua yang tidak perlu ada di image tidak boleh masuk build context.
+# Prinsip: lebih aman lupa memasukkan file daripada lupa mengecualikan rahasia.
 
-# Local environment and secrets
+# Riwayat git (bisa berisi rahasia lama) dan metadata repo
+.git
+.gitignore
+.gitattributes
+.github
+
+# Rahasia dan konfigurasi lokal
 .env
 .env.*
+**/.env
+**/.env.*
+auth.json
+*.pem
+*.key
+storage/*.key
 
-# Runtime and cache files
+# Dependency diinstal ulang di dalam image
+/vendor
+/node_modules
+**/node_modules
+
+# File pengujian dan alat pengembangan
+/tests
+phpunit.xml
+/.phpunit.cache
+.phpunit.result.cache
+/coverage
+.phpactor.json
+/.idea
+/.vscode
+
+# File runtime dan cache lokal
 /storage/logs/*
 !/storage/logs/.gitignore
 /storage/framework/cache/data/*
@@ -14,19 +40,15 @@
 !/storage/framework/sessions/.gitignore
 /storage/framework/views/*
 !/storage/framework/views/.gitignore
+/storage/framework/testing
+/storage/pail
 /bootstrap/cache/*.php
 /database/*.sqlite*
 /public/storage
 /public/hot
+*.log
 
-# Development only
-/tests
-/.phpunit.cache
-.phpunit.result.cache
-phpunit.xml
-.git
-.gitignore
-.gitattributes
+# Tidak dipakai saat build
 Dockerfile
 .dockerignore
 *.md
